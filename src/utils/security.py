@@ -3,6 +3,22 @@ from flask import current_app, g, jsonify, make_response, request, session
 from flask_principal import Identity, identity_changed
 from flask_security import Security, SQLAlchemyUserDatastore, current_user
 from flask_security.utils import verify_hash
+from sqlalchemy import false
+
+
+def get_current_company_id():
+    if not current_user or not current_user.is_authenticated:
+        return None
+    if current_user.has_role('super_admin'):
+        return None
+    return getattr(current_user, 'company_id', None)
+
+
+def scope_query_by_company(qs, model_cls, company_col='company_id'):
+    company_id = get_current_company_id()
+    if not company_id:
+        return qs.filter(false())
+    return qs.filter(getattr(model_cls, company_col) == company_id)
 
 
 def _log_auth_block(message, http_status):

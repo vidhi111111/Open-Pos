@@ -173,6 +173,96 @@ class CompanyOnboardingTestCase(unittest.TestCase):
         self.assertEqual(stats['total'], 1)
         self.assertEqual(stats['inactive'], 1)
 
+    def test_tenant_isolation_company_a_cannot_access_company_b(self):
+        _, super_body = self._login('superadmin@jeebly.com')
+        super_token = super_body['authentication_token']
+
+        res_a = self.client.post(
+            '/api/v1/companies',
+            headers={'Authorization': super_token},
+            json={
+                'name': 'Company Alpha LLC',
+                'address': 'Dubai Marina',
+                'admin_name': 'Admin Alpha',
+                'admin_email': 'admin@alpha.ae',
+                'admin_mobile': '971501110001',
+                'admin_password': 'Password@123',
+            },
+        )
+        self.assertEqual(res_a.status_code, 201)
+        company_a = res_a.get_json()['data'][0]
+
+        res_b = self.client.post(
+            '/api/v1/companies',
+            headers={'Authorization': super_token},
+            json={
+                'name': 'Company Beta LLC',
+                'address': 'Abu Dhabi',
+                'admin_name': 'Admin Beta',
+                'admin_email': 'admin@beta.ae',
+                'admin_mobile': '971502220001',
+                'admin_password': 'Password@123',
+            },
+        )
+        self.assertEqual(res_b.status_code, 201)
+        company_b = res_b.get_json()['data'][0]
+        beta_admin_id = company_b['admin']['id']
+
+        _, alpha_body = self._login('admin@alpha.ae')
+        alpha_token = alpha_body['authentication_token']
+
+        # Company A admin creates a user while attempting to spoof company_id = company_b.id
+        create_user_res = self.client.post(
+            '/api/v1/user',
+            headers={'Authorization': alpha_token},
+            json={
+                'name': 'Alpha Staff',
+                'email': 'staff@alpha.ae',
+                'mobile_number': '971501110002',
+                'password': 'Password@123',
+                'company_id': company_b['id'],
+            },
+        )
+        self.assertEqual(create_user_res.status_code, 201)
+        created_staff = create_user_res.get_json()['data'][0]
+        self.assertEqual(created_staff['company_id'], company_a['id'])
+
+        # Company A listing users only returns Company A users (never Beta)
+        list_res = self.client.get('/api/v1/user', headers={'Authorization': alpha_token})
+        self.assertEqual(list_res.status_code, 200)
+        listed_ids = [u['id'] for u in list_res.get_json()['data']]
+        self.assertNotIn(beta_admin_id, listed_ids)
+        self.assertIn(created_staff['id'], listed_ids)
+
+        # Direct GET on Company B user is blocked (404/403)
+        read_beta_res = self.client.get(f'/api/v1/user/{beta_admin_id}', headers={'Authorization': alpha_token})
+        self.assertIn(read_beta_res.status_code, (403, 404))
+
+        # Direct PUT on Company B user is blocked and leaves Beta admin untouched
+        mod_beta_res = self.client.put(
+            f'/api/v1/user/{beta_admin_id}',
+            headers={'Authorization': alpha_token},
+            json={'name': 'Hacked Beta'},
+        )
+        self.assertIn(mod_beta_res.status_code, (403, 404))
+        beta_user_db = User.query.get(beta_admin_id)
+        self.assertEqual(beta_user_db.name, 'Admin Beta')
+
+        # Direct GET/PUT on Company B resource is blocked (403)
+        comp_b_get = self.client.get(f"/api/v1/companies/{company_b['id']}", headers={'Authorization': alpha_token})
+        self.assertEqual(comp_b_get.status_code, 403)
+        comp_b_put = self.client.put(
+            f"/api/v1/companies/{company_b['id']}",
+            headers={'Authorization': alpha_token},
+            json={'name': 'Hacked Co'},
+        )
+        self.assertEqual(comp_b_put.status_code, 403)
+
+        # /me returns Company A context
+        me_res = self.client.get('/api/v1/me', headers={'Authorization': alpha_token})
+        self.assertEqual(me_res.status_code, 200)
+        self.assertEqual(me_res.get_json()['data']['company_id'], company_a['id'])
+
 
 if __name__ == '__main__':
     unittest.main()

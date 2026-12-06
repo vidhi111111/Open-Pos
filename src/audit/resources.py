@@ -2,6 +2,7 @@ from flask import request
 from flask_security import current_user
 from sqlalchemy import false, or_
 from src.utils import ModelResource, operators as ops
+from src.utils.security import get_current_company_id, scope_query_by_company
 from .models import AuditLog
 from .schemas import AuditLogSchema
 
@@ -27,26 +28,16 @@ class AuditLogResource(ModelResource):
     def has_read_permission(self, qs):
         if current_user.has_role('super_admin'):
             scoped = qs.filter(AuditLog.level == 'PLATFORM')
-        elif current_user.company_id:
-            if current_user.has_role('company_admin'):
-                scoped = qs.filter(
-                    AuditLog.level == 'COMPANY',
-                    AuditLog.company_id == current_user.company_id,
-                )
-            else:
+        elif get_current_company_id():
+            scoped = scope_query_by_company(qs, AuditLog).filter(AuditLog.level == 'COMPANY')
+            if not current_user.has_role('company_admin'):
                 store_ids = getattr(current_user, 'store_ids', None)
                 if store_ids:
-                    scoped = qs.filter(
-                        AuditLog.level == 'COMPANY',
-                        AuditLog.company_id == current_user.company_id,
+                    scoped = scoped.filter(
                         or_(AuditLog.store_id.in_(store_ids), AuditLog.actor_id == current_user.id),
                     )
                 else:
-                    scoped = qs.filter(
-                        AuditLog.level == 'COMPANY',
-                        AuditLog.company_id == current_user.company_id,
-                        AuditLog.actor_id == current_user.id,
-                    )
+                    scoped = scoped.filter(AuditLog.actor_id == current_user.id)
         else:
             return qs.filter(false())
 
