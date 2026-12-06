@@ -40,6 +40,7 @@ def build_user_context(user):
         'email': user.email,
         'mobile_number': user.mobile_number,
         'active': bool(user.active),
+        'is_active': bool(user.active),
         'company_id': user.company_id,
         'company': company_data,
         'role': {

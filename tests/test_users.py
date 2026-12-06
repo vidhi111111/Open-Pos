@@ -263,6 +263,36 @@ class CompanyOnboardingTestCase(unittest.TestCase):
         self.assertEqual(me_res.status_code, 200)
         self.assertEqual(me_res.get_json()['data']['company_id'], company_a['id'])
 
+    def test_day6_active_inactive_invalid_login_and_me_protection(self):
+        # Unauthenticated access to protected endpoints returns 401
+        self.assertEqual(self.client.get('/api/v1/me').status_code, 401)
+        self.assertEqual(self.client.get('/api/v1/companies').status_code, 401)
+
+        # Invalid credentials are blocked (403)
+        bad_res, _ = self._login('superadmin@jeebly.com', 'WrongPassword')
+        self.assertEqual(bad_res.status_code, 403)
+
+        # Active user logs in and /me exposes active status
+        ok_res, ok_body = self._login('superadmin@jeebly.com')
+        self.assertEqual(ok_res.status_code, 200)
+        token = ok_body['authentication_token']
+
+        me_res = self.client.get('/api/v1/me', headers={'Authorization': token})
+        self.assertEqual(me_res.status_code, 200)
+        me_data = me_res.get_json()['data']
+        self.assertTrue(me_data['active'])
+        self.assertTrue(me_data['is_active'])
+
+        # Deactivate user -> blocked on both /me and /login
+        self.super_admin.active = False
+        db.session.commit()
+
+        me_blocked = self.client.get('/api/v1/me', headers={'Authorization': token})
+        self.assertIn(me_blocked.status_code, (401, 403))
+
+        login_blocked, _ = self._login('superadmin@jeebly.com')
+        self.assertEqual(login_blocked.status_code, 403)
+
 
 if __name__ == '__main__':
     unittest.main()
