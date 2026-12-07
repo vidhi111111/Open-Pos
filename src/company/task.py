@@ -3,58 +3,29 @@ import re
 import secrets
 from datetime import datetime
 from flask_security.utils import encrypt_password
-from sqlalchemy import extract, func
+from sqlalchemy import case, extract, func
 
 from src.utils import db
-from src.utils.exceptions import CustomException
 from src.user.models import Role, User
 from .models import Company
 
-CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+CODE_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 
 
 def generate_company_code(company_name):
     words = re.findall(r'[A-Za-z0-9]+', company_name or '')
-    initials = ''.join(word[0].upper() for word in words)[:10] or 'CMP'
-    date_part = datetime.utcnow().strftime('%d%y')
+    first_name = (words[0].upper() if words else 'COMPANY')[:12]
+    now = datetime.utcnow()
+    year_month = now.strftime('%Y-%m')
 
     while True:
-        suffix = ''.join(secrets.choice(CODE_ALPHABET) for _ in range(4))
-        candidate = f"{initials}{date_part}-{suffix}"
+        rand_chars = ''.join(secrets.choice(CODE_ALPHABET) for _ in range(4))
+        candidate = f"{year_month}-{rand_chars}-{first_name}"
         if not Company.query.filter_by(code=candidate).first():
             return candidate
 
 
 def attach_company_admin(company, admin_data, created_by=None):
-    email = (admin_data.get('admin_email') or '').strip().lower()
-    mobile = (admin_data.get('admin_mobile') or '').strip()
-    name = (admin_data.get('admin_name') or '').strip()
-    raw_password = admin_data.get('admin_password') or ''
-
-    if not email or not mobile or not name or not raw_password:
-        raise CustomException(
-            data={},
-            message='Initial Company Admin details are required',
-            operation='Creating Company Admin',
-            status=400,
-        )
-
-    if User.query.filter(func.lower(User.email) == email).first():
-        raise CustomException(
-            data={'admin_email': email},
-            message=f"Admin email '{email}' is already registered",
-            operation='Creating Company Admin',
-            status=400,
-        )
-
-    if User.query.filter(User.mobile_number == mobile).first():
-        raise CustomException(
-            data={'admin_mobile': mobile},
-            message=f"Admin mobile number '{mobile}' is already registered",
-            operation='Creating Company Admin',
-            status=400,
-        )
-
     company_admin_role = Role.query.filter_by(name='company_admin', company_id=None).first()
     if company_admin_role is None:
         company_admin_role = Role(
@@ -67,10 +38,10 @@ def attach_company_admin(company, admin_data, created_by=None):
         db.session.flush()
 
     admin_user = User(
-        email=email,
-        name=name,
-        mobile_number=mobile,
-        password=encrypt_password(raw_password),
+        email=admin_data['admin_email'],
+        name=admin_data['admin_name'],
+        mobile_number=admin_data['admin_mobile'],
+        password=encrypt_password(admin_data['admin_password']),
         active=True,
         confirmed_at=datetime.utcnow(),
         company_id=company.id,
@@ -96,16 +67,28 @@ def get_company_stats(year_param=None):
         except (TypeError, ValueError):
             selected_year = current_year
 
-    total = Company.query.count()
-    active = Company.query.filter_by(is_active=True).count()
-    inactive = Company.query.filter_by(is_active=False).count()
+    summary = db.session.query(
+        func.count(Company.id).label('total'),
+        func.sum(case([(Company.is_active.is_(True), 1)], else_=0)).label('active'),
+        func.sum(case([(Company.is_active.is_(False), 1)], else_=0)).label('inactive'),
+        func.sum(
+            case(
+                [(
+                    (extract('year', Company.created_on) == current_year)
+                    & (extract('month', Company.created_on) == current_month),
+                    1,
+                )],
+                else_=0,
+            )
+        ).label('current_month_count'),
+        func.min(Company.created_on).label('earliest'),
+    ).one()
 
-    current_month_count = Company.query.filter(
-        extract('year', Company.created_on) == current_year,
-        extract('month', Company.created_on) == current_month,
-    ).count()
-
-    earliest = db.session.query(func.min(Company.created_on)).scalar()
+    total = int(summary.total or 0)
+    active = int(summary.active or 0)
+    inactive = int(summary.inactive or 0)
+    current_month_count = int(summary.current_month_count or 0)
+    earliest = summary.earliest
     min_year = min(earliest.year, current_year) if earliest else current_year
     available_years = list(range(current_year, min_year - 1, -1))
 

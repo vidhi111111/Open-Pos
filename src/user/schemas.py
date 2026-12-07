@@ -1,4 +1,4 @@
-from marshmallow import post_load, validate
+from marshmallow import post_load, pre_load, validate
 from src import BaseSchema, ma
 from .models import Permission, Role, RolePermission, User, UserRole
 
@@ -18,6 +18,21 @@ class UserSchema(BaseSchema):
     created_on = ma.DateTime(dump_only=True)
     raw_password = ma.String(load_only=True, validate=validate.Length(min=6, max=128))
     roles = ma.Nested('RoleSchema', many=True, dump_only=True, only=('id', 'name', 'scope', 'is_system'))
+
+    @pre_load
+    def clean_input(self, data):
+        if not isinstance(data, dict):
+            return data
+        cleaned = dict(data)
+        cleaned.pop('company_id', None)
+        if 'password' in cleaned and 'raw_password' not in cleaned:
+            cleaned['raw_password'] = cleaned.pop('password')
+        for key in ('name', 'mobile_number'):
+            if isinstance(cleaned.get(key), str):
+                cleaned[key] = cleaned[key].strip()
+        if isinstance(cleaned.get('email'), str):
+            cleaned['email'] = cleaned['email'].strip().lower()
+        return cleaned
 
     @post_load
     def make_instance(self, data):

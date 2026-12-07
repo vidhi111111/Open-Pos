@@ -55,22 +55,6 @@ class UserResource(ModelResource):
     def has_add_permission(self, objects):
         return bool(current_user.has_role('company_admin') and get_current_company_id())
 
-    def before_object_save(self, data):
-        normalized = []
-        for raw in data:
-            item = dict(raw or {})
-            item.pop('company_id', None)
-            if 'password' in item and 'raw_password' not in item:
-                item['raw_password'] = item.pop('password')
-            if isinstance(item.get('name'), str):
-                item['name'] = item['name'].strip()
-            if isinstance(item.get('email'), str):
-                item['email'] = item['email'].strip().lower()
-            if isinstance(item.get('mobile_number'), str):
-                item['mobile_number'] = item['mobile_number'].strip()
-            normalized.append(item)
-        return normalized
-
     def after_object_save(self, objects):
         company_id = get_current_company_id()
         for obj in objects:
@@ -80,18 +64,6 @@ class UserResource(ModelResource):
             raw_pwd = getattr(obj, '_raw_password', None) or 'Password@123'
             obj.password = encrypt_password(raw_pwd)
         db.session.flush()
-
-    def before_object_update(self, data, obj=None):
-        cleaned = dict(data or {})
-        for readonly_key in ('id', 'company_id', 'created_by', 'created_on', 'updated_on', 'password'):
-            cleaned.pop(readonly_key, None)
-        if isinstance(cleaned.get('name'), str):
-            cleaned['name'] = cleaned['name'].strip()
-        if isinstance(cleaned.get('email'), str):
-            cleaned['email'] = cleaned['email'].strip().lower()
-        if isinstance(cleaned.get('mobile_number'), str):
-            cleaned['mobile_number'] = cleaned['mobile_number'].strip()
-        return cleaned
 
     def after_object_update(self, obj):
         obj.updated_on = datetime.utcnow()
