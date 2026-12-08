@@ -2,7 +2,7 @@ from flask import request
 from flask_security import current_user
 from sqlalchemy import false, or_
 from src.utils import ModelResource, operators as ops
-from src.utils.security import get_current_company_id, scope_query_by_company
+from src.utils.security import scope_query_by_company
 from .models import AuditLog
 from .schemas import AuditLogSchema
 
@@ -28,7 +28,7 @@ class AuditLogResource(ModelResource):
     def has_read_permission(self, qs):
         if current_user.has_role('super_admin'):
             scoped = qs.filter(AuditLog.level == 'PLATFORM')
-        elif get_current_company_id():
+        elif current_user.company_id:
             scoped = scope_query_by_company(qs, AuditLog).filter(AuditLog.level == 'COMPANY')
             if not current_user.has_role('company_admin'):
                 store_ids = getattr(current_user, 'store_ids', None)

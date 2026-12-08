@@ -5,7 +5,7 @@ from src import BaseView, api, bp
 from src.utils.methods import Create, Fetch, List, Update
 from src.utils.security import active_tenant_required
 from .resources import CompanyResource
-from .task import get_company_stats
+from .task import CompanyTask
 
 
 @api.register(url='/companies')
@@ -22,5 +22,5 @@ class CompanyView(BaseView):
 @active_tenant_required
 @roles_accepted('super_admin')
 def company_stats():
-    data = get_company_stats(request.args.get('year'))
+    data = CompanyTask.get_stats(request.args.get('year'))
     return make_response(jsonify({'success': True, 'data': data}), 200)

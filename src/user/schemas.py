@@ -1,5 +1,6 @@
-from marshmallow import post_load, pre_load, validate
+from marshmallow import post_load, validate
 from src import BaseSchema, ma
+from src.utils.schema import MOBILE_VALIDATOR, unique_value
 from .models import Permission, Role, RolePermission, User, UserRole
 
 
@@ -7,32 +8,22 @@ class UserSchema(BaseSchema):
     class Meta:
         model = User
         exclude = ('updated_on', 'password', 'company')
+        strip_fields = ('name', 'mobile_number')
+        lower_fields = ('email',)
 
     id = ma.String(dump_only=True)
-    email = ma.Email(required=True)
+    email = ma.Email(required=True, validate=unique_value(User, 'email', 'Email', lower=True))
     name = ma.String(required=True, validate=validate.Length(min=2, max=55))
-    mobile_number = ma.String(required=True, validate=validate.Length(min=7, max=20))
+    mobile_number = ma.String(
+        required=True,
+        validate=[MOBILE_VALIDATOR, unique_value(User, 'mobile_number', 'Mobile number')],
+    )
     active = ma.Boolean()
     company_id = ma.String(dump_only=True)
     created_by = ma.String(dump_only=True)
     created_on = ma.DateTime(dump_only=True)
-    raw_password = ma.String(load_only=True, validate=validate.Length(min=6, max=128))
+    raw_password = ma.String(load_only=True, required=True, validate=validate.Length(min=6, max=128))
     roles = ma.Nested('RoleSchema', many=True, dump_only=True, only=('id', 'name', 'scope', 'is_system'))
-
-    @pre_load
-    def clean_input(self, data):
-        if not isinstance(data, dict):
-            return data
-        cleaned = dict(data)
-        cleaned.pop('company_id', None)
-        if 'password' in cleaned and 'raw_password' not in cleaned:
-            cleaned['raw_password'] = cleaned.pop('password')
-        for key in ('name', 'mobile_number'):
-            if isinstance(cleaned.get(key), str):
-                cleaned[key] = cleaned[key].strip()
-        if isinstance(cleaned.get('email'), str):
-            cleaned['email'] = cleaned['email'].strip().lower()
-        return cleaned
 
     @post_load
     def make_instance(self, data):

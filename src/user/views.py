@@ -128,7 +128,6 @@ def login():
     db.session.commit()
 
     token = user.get_auth_token()
-    context = build_user_context(user)
     record_log(
         'auth', 'LOGIN', 'SUCCESS', 200,
         f"User '{user.email}' logged in successfully",
@@ -140,8 +139,6 @@ def login():
         'id': user.id,
         'company_id': user.company_id,
         'authentication_token': token,
-        'token': token,
-        'user': context,
     }), 200)
     resp.set_cookie('auth_token', token, httponly=True, samesite='Lax')
     return resp

@@ -1,7 +1,9 @@
 from abc import ABC, abstractmethod
+from datetime import datetime
 from typing import List, Tuple, Type
 
-from flask import request
+from flask import g, request
+from flask_security import current_user
 from sqlalchemy.exc import IntegrityError, OperationalError
 
 from .exceptions import CustomException, RequestNotAllowed, ResourceNotFound, SQLIntegrityError, SQlOperationalError
@@ -122,6 +124,10 @@ class ModelResource(ABC):
             return {'error': True, 'message': 'Forbidden Permission Denied To Add Resource'}, 403
 
         try:
+            actor_id = getattr(current_user, 'id', None) if getattr(current_user, 'is_authenticated', False) else None
+            for obj in objects:
+                if actor_id and hasattr(obj, 'created_by') and not getattr(obj, 'created_by', None):
+                    obj.created_by = actor_id
             db.session.add_all(objects)
             db.session.flush()
             self.after_object_save(objects)
@@ -171,13 +177,19 @@ class ModelResource(ABC):
             record_log(mod, act, 'FAILED', exc.status, msg, failure_stage='BUSINESS_RULE', entity_id=obj.id)
             return {'error': True, 'message': msg}, exc.status
 
-        obj, errors = self.schema(exclude=self.exclude_related_resource).load(payload, instance=obj, partial=True)
+        g._updating_instance_id = getattr(obj, 'id', None)
+        try:
+            obj, errors = self.schema(exclude=self.exclude_related_resource).load(payload, instance=obj, partial=True)
+        finally:
+            g._updating_instance_id = None
         if errors:
             db.session.rollback()
             record_log(mod, act, 'FAILED', 400, str(errors), failure_stage='SCHEMA_VALIDATION', entity_id=obj.id)
             return {'error': True, 'message': errors}, 400
 
         try:
+            if hasattr(obj, 'updated_on'):
+                obj.updated_on = datetime.utcnow()
             db.session.flush()
             self.after_object_update(obj)
             db.session.commit()

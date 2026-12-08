@@ -1,10 +1,10 @@
 from datetime import datetime
 from flask_security import current_user
-from flask_security.utils import encrypt_password
+from flask_security.utils import hash_password
 from sqlalchemy import false, or_
 
 from src.utils import AssociationModelResource, ModelResource, db, operators as ops
-from src.utils.security import get_current_company_id, scope_query_by_company
+from src.utils.security import scope_query_by_company
 from .schemas import (
     Permission, PermissionSchema, Role, RoleSchema,
     User, UserRole, UserRoleSchema, UserSchema,
@@ -35,38 +35,33 @@ class UserResource(ModelResource):
     def has_read_permission(self, qs):
         if current_user.has_role('super_admin'):
             return qs.filter(User.company_id.is_(None))
-        company_id = get_current_company_id()
-        if company_id:
+        if current_user.company_id:
             scoped = scope_query_by_company(qs, User)
-            if current_user.has_role('company_admin'):
-                return scoped
-            return scoped.filter(User.id == current_user.id)
+            return scoped if current_user.has_role('company_admin') else scoped.filter(User.id == current_user.id)
         return qs.filter(false())
 
     def has_change_permission(self, obj):
-        company_id = get_current_company_id()
-        if current_user.has_role('company_admin') and company_id:
-            return obj.company_id == company_id
-        return False
+        return bool(current_user.has_role('company_admin') and current_user.company_id and obj.company_id == current_user.company_id)
 
     def has_delete_permission(self, obj):
         return False
 
     def has_add_permission(self, objects):
-        return bool(current_user.has_role('company_admin') and get_current_company_id())
+        return bool(current_user.has_role('company_admin') and current_user.company_id)
+
+    def before_object_save(self, data):
+        for item in data:
+            if isinstance(item, dict):
+                item.pop('company_id', None)
+                if 'password' in item and 'raw_password' not in item:
+                    item['raw_password'] = item.pop('password')
+        return data
 
     def after_object_save(self, objects):
-        company_id = get_current_company_id()
         for obj in objects:
-            obj.company_id = company_id
-            obj.created_by = current_user.id
+            obj.company_id = current_user.company_id
             obj.confirmed_at = obj.confirmed_at or datetime.utcnow()
-            raw_pwd = getattr(obj, '_raw_password', None) or 'Password@123'
-            obj.password = encrypt_password(raw_pwd)
-        db.session.flush()
-
-    def after_object_update(self, obj):
-        obj.updated_on = datetime.utcnow()
+            obj.password = hash_password(obj._raw_password)
         db.session.flush()
 
 
@@ -144,25 +139,21 @@ class UserRoleResource(AssociationModelResource):
     roles_accepted = ('super_admin', 'company_admin')
 
     def has_read_permission(self, qs):
-        company_id = get_current_company_id()
-        if company_id:
-            return qs.join(User, UserRole.user_id == User.id).filter(User.company_id == company_id)
-        if current_user.has_role('super_admin'):
-            return qs
-        return qs.filter(false())
+        if current_user.company_id:
+            return qs.join(User, UserRole.user_id == User.id).filter(User.company_id == current_user.company_id)
+        return qs if current_user.has_role('super_admin') else qs.filter(false())
 
     def _same_company(self, data):
-        company_id = get_current_company_id()
-        if current_user.has_role('company_admin') and company_id:
+        if current_user.has_role('company_admin') and current_user.company_id:
             target_company = User.query.with_entities(User.company_id).filter(User.id == data.get('user_id')).scalar()
-            if target_company != company_id:
+            if target_company != current_user.company_id:
                 return False
             role_id = data.get('role_id')
             if role_id:
                 role = Role.query.filter(Role.id == role_id).first()
                 if not role or role.name == 'super_admin':
                     return False
-                if role.company_id is not None and role.company_id != company_id:
+                if role.company_id is not None and role.company_id != current_user.company_id:
                     return False
             return True
         return False

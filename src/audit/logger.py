@@ -81,5 +81,5 @@ def record_log(
         db.session.commit()
         return log_entry
     except Exception:
-        db.session.rollback()
+        db.session(rollback)
         return None
