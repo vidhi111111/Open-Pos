@@ -1,7 +1,7 @@
 from flask_security import RoleMixin, UserMixin
 from sqlalchemy import UniqueConstraint, text
 
-from src.utils import BaseMixin, ReprMixin, UUIDColumn, db
+from src.utils import BaseMixin, CreatedByMixin, ReprMixin, UUIDColumn, db
 
 
 class UserRole(BaseMixin, db.Model):
@@ -37,7 +37,7 @@ class Role(BaseMixin, db.Model, RoleMixin, ReprMixin):
     __table_args__ = (UniqueConstraint('company_id', 'name', name='uq_role_company_name'),)
 
 
-class User(BaseMixin, db.Model, UserMixin, ReprMixin):
+class User(BaseMixin, CreatedByMixin, db.Model, UserMixin, ReprMixin):
     email = db.Column(db.String(127), unique=True, nullable=False)
     password = db.Column(db.String(255), default='', nullable=False)
     name = db.Column(db.String(55), nullable=False)
@@ -52,7 +52,6 @@ class User(BaseMixin, db.Model, UserMixin, ReprMixin):
     login_count = db.Column(db.Integer)
 
     company_id = db.Column(UUIDColumn, db.ForeignKey('company.id', ondelete='RESTRICT'), nullable=True, index=True)
-    created_by = db.Column(UUIDColumn, db.ForeignKey('user.id', ondelete='SET NULL'), nullable=True)
 
     company = db.relationship('Company', foreign_keys=[company_id], backref=db.backref('users', lazy='dynamic'))
     roles = db.relationship('Role', back_populates='users', secondary='user_role')

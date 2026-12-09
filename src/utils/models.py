@@ -58,6 +58,17 @@ class BaseMixin(object):
     )
 
 
+class CreatedByMixin(object):
+
+    @declared_attr
+    def created_by(cls):
+        return db.Column(
+            UUIDColumn,
+            db.ForeignKey('user.id', use_alter=True, name=f'fk_{cls.__tablename__}_created_by', ondelete='SET NULL'),
+            nullable=True,
+        )
+
+
 class ReprMixin(object):
     __repr_fields__ = ['id', 'name']
 

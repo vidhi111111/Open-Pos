@@ -14,7 +14,7 @@ class CompanySchema(BaseSchema):
     class Meta:
         model = Company
         exclude = ('creator', 'users')
-        strip_fields = ('name', 'address', 'admin_name', 'admin_mobile')
+        strip_fields = ('name', 'admin_name', 'admin_mobile')
        
 
     id = ma.String(dump_only=True)
