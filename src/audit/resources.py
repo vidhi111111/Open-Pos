@@ -1,6 +1,6 @@
 from flask import request
 from flask_security import current_user
-from sqlalchemy import false, or_
+from sqlalchemy import false
 from src.utils import ModelResource, operators as ops
 from src.utils.security import scope_query_by_company
 from .models import AuditLog
@@ -31,13 +31,7 @@ class AuditLogResource(ModelResource):
         elif current_user.company_id:
             scoped = scope_query_by_company(qs, AuditLog).filter(AuditLog.level == 'COMPANY')
             if not current_user.has_role('company_admin'):
-                store_ids = getattr(current_user, 'store_ids', None)
-                if store_ids:
-                    scoped = scoped.filter(
-                        or_(AuditLog.store_id.in_(store_ids), AuditLog.actor_id == current_user.id),
-                    )
-                else:
-                    scoped = scoped.filter(AuditLog.actor_id == current_user.id)
+                scoped = scoped.filter(AuditLog.actor_id == current_user.id)
         else:
             return qs.filter(false())
 

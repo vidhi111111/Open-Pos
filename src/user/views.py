@@ -12,46 +12,15 @@ from .resources import PermissionResource, RoleResource, UserResource, UserRoleR
 
 
 def build_user_context(user):
+    from .schemas import UserSchema
+    data = UserSchema(only=('id', 'name', 'email', 'mobile_number', 'active', 'company_id', 'company', 'roles')).dump(user).data
     role_obj = user.roles[0] if user.roles else None
-    permissions = [p.name for p in role_obj.permissions] if role_obj else []
-    if role_obj and role_obj.name == 'super_admin' and not permissions:
-        permissions = ['view_dashboard', 'view_company', 'add_company', 'change_company', 'change_company_status', 'view_role', 'view_log']
-    elif role_obj and role_obj.name == 'company_admin' and not permissions:
-        permissions = [
-            'view_dashboard', 'view_log', 'view_role', 'add_role', 'change_role',
-            'view_user', 'add_user', 'change_user', 'change_user_status',
-            'view_outlet', 'add_outlet', 'change_outlet', 'change_outlet_status',
-            'view_rider', 'add_rider', 'change_rider', 'change_rider_status', 'map_rider_outlet',
-        ]
-
-    company_data = None
-    if user.company_id and user.company:
-        company_data = {
-            'id': user.company.id,
-            'name': user.company.name,
-            'code': user.company.code,
-            'address': user.company.address,
-            'is_active': user.company.is_active,
-        }
-
-    return {
-        'id': user.id,
-        'name': user.name,
-        'email': user.email,
-        'mobile_number': user.mobile_number,
-        'active': bool(user.active),
-        'is_active': bool(user.active),
-        'company_id': user.company_id,
-        'company': company_data,
-        'role': {
-            'id': role_obj.id,
-            'name': role_obj.name,
-            'scope': role_obj.scope,
-            'is_system': role_obj.is_system,
-        } if role_obj else None,
-        'permissions': permissions,
-        'outlet_ids': list(getattr(user, 'outlet_ids', []) or []),
-    }
+    roles_list = data.pop('roles', [])
+    data['is_active'] = bool(user.active)
+    data['role'] = roles_list[0] if roles_list else None
+    data['permissions'] = [p.name for p in role_obj.permissions] if role_obj else []
+    data['outlet_ids'] = list(getattr(user, 'outlet_ids', []) or [])
+    return data
 
 
 @api.register()

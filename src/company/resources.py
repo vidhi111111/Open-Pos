@@ -1,12 +1,9 @@
-from flask import request
 from flask_security import current_user
-from sqlalchemy import false, or_
-
-from src.utils import ModelResource, db, operators as ops
+from sqlalchemy import false
+from src.utils import ModelResource, operators as ops
 from .models import Company
 from .schemas import CompanySchema
-from .task import CompanyTask
-
+from .task import create_company_admin, generate_company_code
 
 class CompanyResource(ModelResource):
     model = Company
@@ -25,10 +22,7 @@ class CompanyResource(ModelResource):
     order_by = ['name', 'code', 'is_active', 'created_on', 'updated_on', 'id']
 
     def has_read_permission(self, qs):
-        if not current_user.has_role('super_admin'):
-            return qs.filter(false())
-
-        return qs
+        return qs if current_user.has_role('super_admin') else qs.filter(false())
 
     def has_change_permission(self, obj):
         return current_user.has_role('super_admin')
@@ -36,25 +30,15 @@ class CompanyResource(ModelResource):
     def has_delete_permission(self, obj):
         return False
 
-    def before_object_save(self, data):
-        for item in data:
-            if isinstance(item, dict):
-                item['code'] = generate_company_code(item.get('name'))
-        return data
-
-    def before_object_update(self, data, obj=None):
-        return data
-
     def has_add_permission(self, objects):
         if not current_user.has_role('super_admin'):
             return False
         for company in objects:
-            company.code = CompanyTask.generate_code(company.name)
+            company.code = generate_company_code(company.name)
         return True
 
     def after_object_save(self, objects):
         for company in objects:
-            admin_data = getattr(company, '_admin_data', None)
-            if admin_data:
-                CompanyTask.create_company_admin(company.id, admin_data, created_by=current_user.id)
-        db.session.flush()
+            admin_user = getattr(company, '_admin_user', None)
+            if admin_user:
+                create_company_admin(company.id, admin_user, created_by=current_user.id)

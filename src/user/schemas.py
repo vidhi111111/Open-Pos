@@ -7,7 +7,7 @@ from .models import Permission, Role, RolePermission, User, UserRole
 class UserSchema(BaseSchema):
     class Meta:
         model = User
-        exclude = ('updated_on', 'password', 'company')
+        exclude = ('updated_on', 'password')
         strip_fields = ('name', 'mobile_number')
         lower_fields = ('email',)
 
@@ -23,6 +23,7 @@ class UserSchema(BaseSchema):
     created_by = ma.String(dump_only=True)
     created_on = ma.DateTime(dump_only=True)
     raw_password = ma.String(load_only=True, required=True, validate=validate.Length(min=6, max=128))
+    company = ma.Nested('CompanySchema', only=('id', 'name', 'code', 'address', 'is_active'), dump_only=True)
     roles = ma.Nested('RoleSchema', many=True, dump_only=True, only=('id', 'name', 'scope', 'is_system'))
 
     @post_load

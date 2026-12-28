@@ -28,6 +28,7 @@ class ModelResource(ABC):
     max_export_limit: int = 5000
     roles_accepted: Tuple[str] = ()
     roles_required: Tuple[str] = ()
+    company_scoped: bool = False
 
     def __init__(self):
         only_param = request.args.getlist('__only')
@@ -124,10 +125,14 @@ class ModelResource(ABC):
             return {'error': True, 'message': 'Forbidden Permission Denied To Add Resource'}, 403
 
         try:
-            actor_id = getattr(current_user, 'id', None) if getattr(current_user, 'is_authenticated', False) else None
+            is_auth = getattr(current_user, 'is_authenticated', False)
+            actor_id = getattr(current_user, 'id', None) if is_auth else None
+            tenant_id = getattr(current_user, 'company_id', None) if is_auth else None
             for obj in objects:
                 if actor_id and hasattr(obj, 'created_by') and not getattr(obj, 'created_by', None):
                     obj.created_by = actor_id
+                if self.company_scoped and tenant_id and hasattr(obj, 'company_id'):
+                    obj.company_id = tenant_id
             db.session.add_all(objects)
             db.session.flush()
             self.after_object_save(objects)
@@ -336,6 +341,7 @@ class AssociationModelResource(ABC):
     auth_required = False
     roles_accepted: Tuple[str] = ()
     roles_required: Tuple[str] = ()
+    company_scoped: bool = False
 
     def __init__(self):
         only_param = request.args.getlist('__only')
