@@ -43,6 +43,21 @@ def active_tenant_required(fn):
     return decorated
 
 
+def permission_required(perm_name):
+    def decorator(fn):
+        @wraps(fn)
+        def decorated(*args, **kwargs):
+            if not current_user.is_authenticated:
+                return make_response(jsonify({'error': True, 'message': 'Unauthorized: Invalid or missing token'}), 401)
+            if not current_user.has_permission(perm_name):
+                msg = f"Forbidden: Missing permission '{perm_name}'"
+                _log_auth_block(msg, 403)
+                return make_response(jsonify({'error': True, 'message': msg}), 403)
+            return fn(*args, **kwargs)
+        return decorated
+    return decorator
+
+
 class AppSecurity(Security):
     def init_app(self, app, datastore=None, **kwargs):
         from src.user import models

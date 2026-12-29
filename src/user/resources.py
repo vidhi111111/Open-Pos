@@ -3,7 +3,7 @@ from flask_security import current_user
 from flask_security.utils import hash_password
 from sqlalchemy import false, or_
 
-from src.utils import AssociationModelResource, ModelResource, db, operators as ops
+from src.utils import AssociationModelResource, ModelResource, operators as ops
 from src.utils.security import scope_query_by_company
 from .schemas import (
     Permission, PermissionSchema, Role, RoleSchema,
@@ -34,20 +34,20 @@ class UserResource(ModelResource):
 
     def has_read_permission(self, qs):
         if current_user.has_role('super_admin'):
-            return False
+            return qs.filter(false())
         if current_user.company_id:
             scoped = scope_query_by_company(qs, User)
-            return scoped if current_user.has_role('company_admin') else scoped.filter(User.id == current_user.id)
+            return scoped if current_user.has_permission('view_user') else scoped.filter(User.id == current_user.id)
         return qs.filter(false())
 
     def has_change_permission(self, obj):
-        return bool(current_user.has_role('company_admin') and current_user.company_id and obj.company_id == current_user.company_id)
+        return bool(current_user.has_permission('change_user') and current_user.company_id and obj.company_id == current_user.company_id)
 
     def has_delete_permission(self, obj):
         return False
 
     def has_add_permission(self, objects):
-        return bool(current_user.has_role('company_admin') and current_user.company_id)
+        return bool(current_user.has_permission('add_user') and current_user.company_id)
 
     def before_object_save(self, data):
         for item in data:
@@ -59,7 +59,6 @@ class UserResource(ModelResource):
         for obj in objects:
             obj.confirmed_at = obj.confirmed_at or datetime.utcnow()
             obj.password = hash_password(obj._raw_password)
-        db.session.flush()
 
 
 class PermissionResource(ModelResource):

@@ -125,14 +125,12 @@ class ModelResource(ABC):
             return {'error': True, 'message': 'Forbidden Permission Denied To Add Resource'}, 403
 
         try:
-            is_auth = getattr(current_user, 'is_authenticated', False)
-            actor_id = getattr(current_user, 'id', None) if is_auth else None
-            tenant_id = getattr(current_user, 'company_id', None) if is_auth else None
-            for obj in objects:
-                if actor_id and hasattr(obj, 'created_by') and not getattr(obj, 'created_by', None):
-                    obj.created_by = actor_id
-                if self.company_scoped and tenant_id and hasattr(obj, 'company_id'):
-                    obj.company_id = tenant_id
+            if self.auth_required:
+                for obj in objects:
+                    if hasattr(obj, 'created_by') and not obj.created_by:
+                        obj.created_by = current_user.id
+                    if self.company_scoped and current_user.company_id and hasattr(obj, 'company_id'):
+                        obj.company_id = current_user.company_id
             db.session.add_all(objects)
             db.session.flush()
             self.after_object_save(objects)

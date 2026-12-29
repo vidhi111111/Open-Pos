@@ -25,12 +25,7 @@ def unique_value(model_getter, column_name, label, lower=False):
     return _validator
 
 
-class FlaskMarshmallowFactory(Marshmallow):
-    def __init__(self, *args, **kwargs):
-        super(FlaskMarshmallowFactory, self).__init__(*args, **kwargs)
-
-
-ma = FlaskMarshmallowFactory()
+ma = Marshmallow()
 
 
 class BaseOpts(ModelSchemaOpts):

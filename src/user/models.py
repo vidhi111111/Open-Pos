@@ -56,6 +56,9 @@ class User(BaseMixin, CreatedByMixin, db.Model, UserMixin, ReprMixin):
     company = db.relationship('Company', foreign_keys=[company_id], backref=db.backref('users', lazy='dynamic'))
     roles = db.relationship('Role', back_populates='users', secondary='user_role')
 
+    def has_permission(self, perm_name):
+        return any(p.name == perm_name for r in self.roles for p in r.permissions)
+
 
 class Permission(BaseMixin, db.Model, ReprMixin):
     name = db.Column(db.String(80), unique=True, nullable=False)

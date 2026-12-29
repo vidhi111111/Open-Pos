@@ -12,6 +12,7 @@ from .resources import PermissionResource, RoleResource, UserResource, UserRoleR
 
 
 def build_user_context(user):
+    
     from .schemas import UserSchema
     data = UserSchema(only=('id', 'name', 'email', 'mobile_number', 'active', 'company_id', 'company', 'roles')).dump(user).data
     role_obj = user.roles[0] if user.roles else None
